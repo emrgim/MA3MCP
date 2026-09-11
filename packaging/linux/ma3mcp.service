@@ -1,0 +1,10 @@
+[Unit]
+Description=MCP3 grandMA3 admin + gateway
+After=network.target
+
+[Service]
+ExecStart=%h/projects/ma3mcp/.venv/bin/ma3mcp serve
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

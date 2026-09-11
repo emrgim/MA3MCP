@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MCP3 admin</title>
+  <style>
+    :root { color-scheme: dark; --bg:#111; --fg:#eee; --muted:#9aa; --acc:#c8a24a; --bad:#c45; }
+    body { font-family: ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 24px; max-width: 960px; }
+    h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+    p, label { color: var(--muted); font-size: 14px; }
+    section { border: 1px solid #333; border-radius: 10px; padding: 16px; margin: 16px 0; }
+    input, button { font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid #444; background: #1a1a1a; color: var(--fg); }
+    button { background: var(--acc); color: #111; border: 0; cursor: pointer; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border-bottom: 1px solid #2a2a2a; padding: 4px 6px; text-align: center; }
+    th:first-child, td:first-child { text-align: left; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+    .row input { flex: 1; min-width: 180px; }
+    #msg { min-height: 1.2em; color: var(--acc); }
+    #msg.err { color: var(--bad); }
+  </style>
+</head>
+<body>
+  <h1>MCP3 — grandMA3</h1>
+  <p>Chiavi, IP station, scan OSC, permessi per oggetto. Delete è off di default.</p>
+  <p id="msg"></p>
+
+  <section>
+    <h2>Chiavi</h2>
+    <div class="row">
+      <input id="mcp_api_key" placeholder="MCP API key" />
+    </div>
+    <div class="row">
+      <input id="openai_api_key" placeholder="OpenAI API key" type="password" />
+      <input id="openai_compatible_api_key" placeholder="OpenAI-compatible key" type="password" />
+    </div>
+    <div class="row">
+      <input id="openai_compatible_base_url" placeholder="OpenAI-compatible base URL" />
+    </div>
+  </section>
+
+  <section>
+    <h2>Station</h2>
+    <div class="row">
+      <input id="target_ip" placeholder="IP grandMA3 / onPC" />
+      <input id="osc_port" placeholder="OSC port" type="number" />
+      <button type="button" id="save">Salva</button>
+      <button type="button" id="scan">Scan</button>
+    </div>
+    <pre id="scan_out"></pre>
+  </section>
+
+  <section>
+    <h2>Update GitHub</h2>
+    <p>Repo: <span id="github_repo_lbl">emrgim/MA3MCP</span></p>
+    <div class="row">
+      <label><input type="checkbox" id="auto_update" /> auto-update su nuova release</label>
+      <button type="button" id="chk_upd">Controlla</button>
+      <button type="button" id="do_upd">Installa update</button>
+    </div>
+    <pre id="upd_out"></pre>
+  </section>
+
+  <section>
+    <h2>Chat agente</h2>
+    <p>Chiave OpenAI/compatible sopra. Echo in console: <code>ChatJoin "MCP3"</code> poi <code>Chat "…"</code>. Inbound dalla console non è in OSC ufficiale.</p>
+    <div class="row">
+      <input id="chat_channel" placeholder="canale ChatJoin" />
+      <label><input type="checkbox" id="chat_echo_console" /> echo su chat console</label>
+    </div>
+    <div id="chat_log" style="white-space:pre-wrap;min-height:80px;border:1px solid #333;padding:8px;border-radius:8px;margin:8px 0;"></div>
+    <div class="row">
+      <input id="chat_in" placeholder="messaggio" />
+      <button type="button" id="chat_send">Invia</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Permessi</h2>
+    <p>list / create / update / <strong>delete</strong> / playback / patch / showfile / programmer / plugin</p>
+    <div id="matrix"></div>
+  </section>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let permissions = {};
+    const actions = ["list","create","update","delete","playback","patch","showfile","programmer","plugin"];
+
+    async function api(path, opts) {
+      const key = $("mcp_api_key").value.trim();
+      const headers = { "Content-Type": "application/json" };
+      if (key) headers["Authorization"] = "Bearer " + key;
+      const r = await fetch(path, Object.assign({ headers }, opts || {}));
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      return j;
+    }
+
+    function renderMatrix(objects) {
+      let html = "<table><tr><th>oggetto</th>" + actions.map(a => "<th>"+a+"</th>").join("") + "</tr>";
+      for (const obj of objects) {
+        html += "<tr><td>"+obj+"</td>";
+        for (const act of actions) {
+          const on = !!(permissions[obj] && permissions[obj][act]);
+          html += "<td><input type=checkbox data-obj='"+obj+"' data-act='"+act+"'"+(on?" checked":"")+"></td>";
+        }
+        html += "</tr>";
+      }
+      $("matrix").innerHTML = html;
+      $("matrix").querySelectorAll("input").forEach(el => {
+        el.addEventListener("change", () => {
+          const o = el.dataset.obj, a = el.dataset.act;
+          permissions[o] = permissions[o] || {};
+          permissions[o][a] = el.checked;
+        });
+      });
+    }
+
+    async function load() {
+      try {
+        const c = await api("/api/config");
+        $("mcp_api_key").value = c.mcp_api_key || "";
+        $("openai_compatible_base_url").value = c.openai_compatible_base_url || "";
+        $("target_ip").value = c.target_ip || "";
+        $("osc_port").value = c.osc_port || 8000;
+        $("github_repo_lbl").textContent = c.github_repo || "emrgim/MA3MCP";
+        $("auto_update").checked = !!c.auto_update;
+        $("chat_echo_console").checked = !!c.chat_echo_console;
+        $("chat_channel").value = c.chat_channel || "MCP3";
+        permissions = c.permissions || {};
+        renderMatrix(c.object_types || []);
+        $("msg").textContent = "MCP3 " + c.version;
+      } catch (e) {
+        $("msg").textContent = e.message;
+        $("msg").className = "err";
+      }
+    }
+
+    $("save").onclick = async () => {
+      $("msg").className = "";
+      try {
+        const body = {
+          mcp_api_key: $("mcp_api_key").value.trim(),
+          openai_compatible_base_url: $("openai_compatible_base_url").value.trim(),
+          target_ip: $("target_ip").value.trim(),
+          osc_port: Number($("osc_port").value),
+          permissions,
+          auto_update: $("auto_update").checked,
+          chat_echo_console: $("chat_echo_console").checked,
+          chat_channel: $("chat_channel").value.trim() || "MCP3",
+        };
+        if ($("openai_api_key").value.trim()) body.openai_api_key = $("openai_api_key").value.trim();
+        if ($("openai_compatible_api_key").value.trim()) body.openai_compatible_api_key = $("openai_compatible_api_key").value.trim();
+        await api("/api/config", { method: "POST", body: JSON.stringify(body) });
+        $("msg").textContent = "salvato";
+      } catch (e) {
+        $("msg").textContent = e.message;
+        $("msg").className = "err";
+      }
+    };
+
+    $("scan").onclick = async () => {
+      try {
+        const ip = $("target_ip").value.trim();
+        const j = await api("/api/scan" + (ip ? ("?ip=" + encodeURIComponent(ip)) : ""));
+        $("scan_out").textContent = JSON.stringify(j.sessions, null, 2);
+      } catch (e) {
+        $("scan_out").textContent = e.message;
+      }
+    };
+
+    $("chk_upd").onclick = async () => {
+      try { $("upd_out").textContent = JSON.stringify(await api("/api/update"), null, 2); }
+      catch (e) { $("upd_out").textContent = e.message; }
+    };
+    $("do_upd").onclick = async () => {
+      try { $("upd_out").textContent = JSON.stringify(await api("/api/update", { method: "POST", body: "{}" }), null, 2); }
+      catch (e) { $("upd_out").textContent = e.message; }
+    };
+    $("chat_send").onclick = async () => {
+      const m = $("chat_in").value.trim();
+      if (!m) return;
+      $("chat_log").textContent += "tu: " + m + "\n";
+      $("chat_in").value = "";
+      try {
+        const j = await api("/api/chat", { method: "POST", body: JSON.stringify({ message: m }) });
+        $("chat_log").textContent += "MCP3: " + (j.reply || j.error) + "\n";
+      } catch (e) {
+        $("chat_log").textContent += "err: " + e.message + "\n";
+      }
+    };
+    load();
+  </script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ma3mcp"
+version = "0.1.0"
+description = "MCP3 — grandMA3 command-line MCP with admin UI, session scan, and per-object permissions."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Emiliano Morgia" }]
+license = { text = "MIT" }
+dependencies = [
+  "python-osc>=1.8.3",
+  "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+ma3mcp = "ma3mcp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ma3mcp = ["web/*"]
