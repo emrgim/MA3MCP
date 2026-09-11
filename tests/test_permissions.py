@@ -35,7 +35,26 @@ def test_list_group_allowed():
     assert p.object_type == "group"
 
 
-def test_newshow_is_showfile():
-    p = parse_command("NewShow")
-    assert p.action == "showfile"
-    assert p.object_type == "showfile"
+def test_store_allowed():
+    p = allowed("Store Cue 1", DEFAULT_MATRIX)
+    assert p.action == "create"
+
+
+def test_shutdown_denied():
+    try:
+        allowed("ShutDown", DEFAULT_MATRIX)
+        raise AssertionError("should deny")
+    except PermissionDenied:
+        pass
+
+
+def test_camera_is_3d_object():
+    p = parse_command("List Camera")
+    assert p.object_type == "camera"
+    assert p.action == "list"
+
+
+def test_go_sequence():
+    p = parse_command("Go+ Sequence 1")
+    assert p.action == "playback"
+    assert p.object_type == "sequence"

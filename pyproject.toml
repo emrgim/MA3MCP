@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ma3mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP3 — grandMA3 command-line MCP with admin UI, session scan, and per-object permissions."
 readme = "README.md"
 requires-python = ">=3.11"

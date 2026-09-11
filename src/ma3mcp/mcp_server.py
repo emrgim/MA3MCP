@@ -9,6 +9,7 @@ from typing import Any
 from ma3mcp import __product__, __version__
 from ma3mcp.chat import reply as chat_reply
 from ma3mcp.config import load_config, save_config
+from ma3mcp.grammar import catalog
 from ma3mcp.osc_client import send_cmd
 from ma3mcp.permissions import PermissionDenied, allowed
 from ma3mcp.scan import scan as scan_hosts
@@ -62,6 +63,11 @@ TOOLS = [
             "properties": {"message": {"type": "string"}},
             "required": ["message"],
         },
+    },
+    {
+        "name": "ma3_keywords",
+        "description": "Official grandMA3 2.4 command-line function/object catalog used for permission gating.",
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "ma3_update_check",
@@ -118,6 +124,8 @@ def handle_tool(name: str, args: dict) -> Any:
         return chat_reply(cfg, str((args or {}).get("message") or ""))
     if name == "ma3_update_check":
         return latest_release(str(cfg.get("github_repo") or "emrgim/MA3MCP"))
+    if name == "ma3_keywords":
+        return catalog()
     raise ValueError(f"unknown tool {name}")
 
 
